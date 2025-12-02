@@ -1,89 +1,5 @@
 [
   {
-    "timestamp": "2025-11-09T08:26:52.672208",
-    "agent_name": "RCA_Agent",
-    "faithfulness": NaN,
-    "answer_relevancy": NaN,
-    "context_relevancy": NaN
-  },
-  {
-    "timestamp": "2025-11-09T08:51:53.297498",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_relevancy": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T08:56:07.828344",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_relevancy": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T09:03:01.182355",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_relevancy": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T09:06:34.255390",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_relevancy": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T10:04:54.836863",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_precision": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T10:08:03.030244",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_precision": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T10:11:04.329894",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_precision": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T10:22:24.667927",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_precision": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T11:00:49.897167",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_precision": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T11:08:04.880739",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_precision": 0.0
-  },
-  {
-    "timestamp": "2025-11-09T11:24:47.747867",
-    "agent_name": "RCA_Agent",
-    "faithfulness": 0.0,
-    "answer_relevancy": 0.0,
-    "context_precision": 0.0
-  },
-  {
     "timestamp": "2025-11-09T11:41:50.835708",
     "agent_name": "RCA_Agent",
     "faithfulness": 0.067,
@@ -105,27 +21,6 @@
     "answer_relevancy": 0.0
   },
   {
-    "timestamp": "2025-11-26T20:13:13.821529",
-    "agent_name": "RCA_Agent",
-    "faithfulness": NaN,
-    "context_precision": NaN,
-    "answer_relevancy": NaN
-  },
-  {
-    "timestamp": "2025-11-26T20:16:55.023892",
-    "agent_name": "RCA_Agent",
-    "faithfulness": NaN,
-    "context_precision": NaN,
-    "answer_relevancy": NaN
-  },
-  {
-    "timestamp": "2025-11-26T20:20:24.202843",
-    "agent_name": "RCA_Agent",
-    "faithfulness": NaN,
-    "context_precision": NaN,
-    "answer_relevancy": NaN
-  },
-  {
     "timestamp": "2025-11-26T20:26:48.405788",
     "agent_name": "RCA_Agent",
     "faithfulness": 0.65,
@@ -140,27 +35,6 @@
     "answer_relevancy": 0.68
   },
   {
-    "timestamp": "2025-11-26T20:51:45.019163",
-    "agent_name": "RCA_Agent",
-    "faithfulness": NaN,
-    "context_precision": NaN,
-    "answer_relevancy": NaN
-  },
-  {
-    "timestamp": "2025-11-26T20:54:17.433664",
-    "agent_name": "RCA_Agent",
-    "faithfulness": NaN,
-    "context_precision": NaN,
-    "answer_relevancy": NaN
-  },
-  {
-    "timestamp": "2025-11-26T20:55:53.685669",
-    "agent_name": "RCA_Agent",
-    "faithfulness": NaN,
-    "context_precision": NaN,
-    "answer_relevancy": NaN
-  },
-  {
     "timestamp": "2025-11-26T20:58:50.913297",
     "agent_name": "RCA_Agent",
     "faithfulness": 0.65,
@@ -173,5 +47,12 @@
     "faithfulness": 0.139,
     "context_precision": 0.65,
     "answer_relevancy": 0.486
+  },
+  {
+    "timestamp": "2025-12-02T21:41:30.013668",
+    "agent_name": "Impact_Agent",
+    "faithfulness": 0.65,
+    "context_precision": 0.7,
+    "answer_relevancy": 0.68
   }
 ]

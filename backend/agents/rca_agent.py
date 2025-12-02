@@ -14,6 +14,7 @@ from langchain_core.tools import Tool, render_text_description
 
 from backend.services.llm_factory import create_chat_model
 from backend.services.logger_config import get_logger
+from backend.services.storage import load_json
 
 # Load environment & logger
 load_dotenv()
@@ -25,6 +26,8 @@ SHIPMENTS_PATH = os.path.join(BASE_DIR, "data/json_store/shipments.json")
 LOGISTICS_PATH = os.path.join(BASE_DIR, "data/json_store/logistics_performance.json")
 CHROMA_DIR = os.path.join(BASE_DIR, "data/vector_db")
 RAGAS_STORE = os.path.join(BASE_DIR, "data/json_store/agent_ragas_records.json")
+
+ALERTS_DATA_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data/json_store/alerts.json")
 
 LLM_NAME = os.getenv("AZURE_CHAT_MODEL")
 
@@ -268,6 +271,63 @@ def search_external_context(query: str) -> str:
         return f"ERROR: {e}"
 
 
+@tool
+def get_alert_from_alert_id(alert_id: str) -> str:
+    """
+    Tool: get_alert_from_alert_id(alert_id)
+
+    Purpose:
+        Retrieve detailed information for a specific alert ID from the `alerts.json` store.
+
+    Behavior:
+        - Loads the alerts dataset from `data/json_store/alerts.json`.
+        - Searches for the alert matching the provided `alert_id` (case-insensitive).
+        - If found, returns the alert record as a JSON string.
+        - If not found, returns `"NOT_FOUND"`.
+
+    Example Input:
+        "ALRT_1023"
+
+    Example Output:
+        {
+          "alert_id": "ALRT_1023",
+          "title": "Delay in Semiconductor Shipment",
+          "severity": "critical",
+          "status": "active",
+          "description": "Shipment SHP1009 delayed due to customs clearance issues",
+          "created_at": "2025-11-28T09:45:00Z"
+        }
+
+    Notes:
+        - The tool is used by agents (e.g., chat, RCA, or impact agents) when a user asks questions
+          like "Show me details of alert ALRT_1023" or "What happened with alert 74928?".
+        - Matching is done case-insensitively on the alert_id field.
+    """
+    try:
+        alert_id = str(alert_id).strip().replace("\"", "")
+        if not alert_id:
+            return "ERROR: No alert_id provided."
+
+        if not os.path.exists(ALERTS_DATA_PATH):
+            return f"ERROR: Alerts file not found at {ALERTS_DATA_PATH}"
+
+        alerts = load_json(ALERTS_DATA_PATH)
+        logger.info(f"[TOOL][get_alert_from_alert_id] Searching for alert_id='{alert_id}' in {len(alerts)} alerts")
+
+        # Case-insensitive match
+        for alert in alerts:
+            if str(alert.get("alert_id", "")).strip().lower() == alert_id.lower():
+                logger.info(f"[TOOL][get_alert_from_alert_id] Found match for {alert_id}")
+                return json.dumps(alert, indent=2, default=str)
+
+        logger.info(f"[TOOL][get_alert_from_alert_id] Alert {alert_id} not found.")
+        return "NOT_FOUND"
+
+    except Exception as e:
+        logger.error(f"[TOOL][get_alert_from_alert_id] Error: {e}", exc_info=True)
+        return f"ERROR: {e}"
+
+
 # -----------------------
 # Utility: find tool by name (used by the ReAct loop)
 # -----------------------
@@ -355,7 +415,7 @@ def run_rca_agent(alert: Dict[str, Any], max_steps=8, llm_model=LLM_NAME, temper
 
     run_trace, agent_scratchpad, retrieved_contexts = [], [], []
     final_text, final_json, raw_agent_return = "", None, None
-    tools = tools or [get_shipment_details, get_logistics_performance, search_external_context]
+    tools = tools or [get_shipment_details, get_logistics_performance, search_external_context, get_alert_from_alert_id]
 
     try:
         agent = build_rca_agent_instance(tools, llm_model=llm_model, temperature=temperature)

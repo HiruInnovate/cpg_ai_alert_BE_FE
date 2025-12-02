@@ -13,14 +13,14 @@ logger = get_logger(__name__)
 # -------------------------------------------------
 #  CONFIGURABLE SETTINGS
 # -------------------------------------------------
-CHROMA_DIR = os.getenv("CHROMA_DIR", "data/vector_db")
+CHROMA_DIR = os.getenv("CHROMA_DIR", "backend/data/vector_db")
 USE_AZURE_OPENAI = os.getenv("USE_AZURE_OPENAI", "false").lower() == "true"
 
 # ✅ Ensure vector DB directory exists
 os.makedirs(CHROMA_DIR, exist_ok=True)
 
 # ✅ TikToken Cache
-TIKTOKEN_CACHE_DIR = os.getenv("TIKTOKEN_CACHE_DIR", "./tiktoken_cache")
+TIKTOKEN_CACHE_DIR = os.getenv("TIKTOKEN_CACHE_DIR", "../../tiktoken_cache")
 os.environ["TIKTOKEN_CACHE_DIR"] = TIKTOKEN_CACHE_DIR
 
 
