@@ -1,3 +1,18 @@
+"""
+This file is used for handling text embeddings and vector database indexing.
+
+The main work here is to connect with OpenAI or Azure OpenAI model to create embeddings,
+store them in Chroma vector db, and then allow retrieval based on namespaces like news, social, misc etc.
+
+Note: This part of the backend help in storing text knowledge in a searchable way, so that later agents
+can easily fetch context during reasoning.
+
+ Author's Note:
+This is made simple so that any dev can use it for basic RAG setup.
+No complex dependency, just plug and use. It will create embeddings for documents
+and help to retrieve similar data.
+"""
+
 import os
 from langchain_chroma import Chroma
 from langchain_openai.embeddings import OpenAIEmbeddings
@@ -28,16 +43,16 @@ os.environ["TIKTOKEN_CACHE_DIR"] = TIKTOKEN_CACHE_DIR
 #  EMBEDDING INITIALIZATION FACTORY
 # -------------------------------------------------
 def create_embedding_model():
-    """Create and return an embedding model instance based on environment config.
+    """
+    Create the embedding model.
+    This function checks if Azure or OpenAI standard API is used and
+    initializes the embedding accordingly.
 
-    Supports both Azure OpenAI and standard OpenAI setups using env vars:
-    - USE_AZURE_OPENAI: toggles Azure mode
-    - AZURE_OPENAI_ENDPOINT: full base URL (e.g., https://genailab.tcs.in)
-    - AZURE_OPENAI_API_KEY: API key for Azure endpoint
-    - AZURE_EMBED_MODEL: embedding model name for Azure
-    - OPENAI_API_KEY: API key for regular OpenAI
-    - OPENAI_EMBED_MODEL: model name for regular OpenAI
-    - TIKTOKEN_CACHE_DIR: cache location for tokenizer
+    - In Azure mode, it uses AZURE_OPENAI_ENDPOINT, API_KEY, MODEL.
+    - In normal mode, it uses OPENAI_BASE_URL, API_KEY, MODEL.
+
+    Returns:
+        OpenAIEmbeddings instance configured with the proper model and API key.
     """
     try:
         if USE_AZURE_OPENAI:
@@ -70,18 +85,19 @@ emb = create_embedding_model()
 #  TEXT INDEXING AND RETRIEVAL
 # -------------------------------------------------
 def index_text(docs, namespace="default"):
-    """Index a list of {'id','text'} documents into a Chroma namespace.
-
-    Steps:
-      - Split text into overlapping chunks
-      - Create vector embeddings
-      - Store them persistently in Chroma under the given namespace
+    """
+    Index text documents into chroma database.
+    This method breaks text into chunks, create embeddings and store them.
 
     Args:
-        docs (list[dict]): List of documents containing 'id' and 'text'
-        namespace (str): Chroma namespace to store the embeddings under
+        docs (list[dict]): list of dicts having id and text keys.
+        namespace (str): collection name.
+
     Returns:
-        int: Number of text chunks indexed
+        int: count of indexed chunks.
+
+    Example:
+        >>> index_text([{"id": "news1", "text": "this is some sample"}], "news_data")
     """
     if not docs:
         logger.warning(f"[EMBEDDINGS] No documents provided for namespace '{namespace}'. Skipping indexing.")
@@ -124,10 +140,12 @@ def index_text(docs, namespace="default"):
 
 
 def get_retrievers():
-    """Return Chroma retrievers for all default namespaces (news, social, misc).
+    """
+    Get retrievers for default namespaces (news, social, misc).
+    It helps the agents fetch context chunks easily.
 
     Returns:
-        dict: A dictionary mapping namespace → retriever instance.
+        dict: {namespace: retriever}
     """
     retrievers = {}
     try:

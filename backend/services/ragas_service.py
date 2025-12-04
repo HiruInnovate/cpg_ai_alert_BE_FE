@@ -1,3 +1,21 @@
+"""
+This module is for evaluating how good our agents are performing using RAGAS metrics.
+
+It takes the agent outputs stored in json files and checks how much their
+answers match with real expected output using metrics like:
+ - Faithfulness (whether model answer matches with given context)
+ - Context Precision (how relevant the used info is)
+ - Answer Relevancy (is the final answer actually useful)
+
+We run this in lab or offline mode. If any LLM call fails, we use dummy fallback values
+so that evaluation pipeline never stops.
+
+💡 Why we made this:
+To continuously improve our AI agents, we wanted a small auto evaluation
+which can run weekly or after each update.
+It helps us to track improvement in numbers, not just feeling.
+"""
+
 import json
 import os
 import re
@@ -28,8 +46,12 @@ OPENAI_CHAT_MODEL = os.getenv("OPENAI_CHAT_MODEL", "gpt-3.5-turbo")
 OPENAI_EMBED_MODEL = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
 LLM_NAME = os.getenv("AZURE_CHAT_MODEL", "gpt-4o-mini")
 
-# --- Helper Functions ---
+
 def _extract_context_text(contexts: list) -> list:
+    """
+    Extract plain readable text from given context list.
+    Some of them come in json or strange format, so we clean and flatten it.
+    """
     simplified = []
     for c in contexts:
         c = re.sub(r"```json|```", "", str(c)).strip()
@@ -59,6 +81,10 @@ def _extract_context_text(contexts: list) -> list:
 
 
 def _extract_answer_text(answer_text: str) -> str:
+    """
+    Extract the meaningful summary and recommendations from an answer text.
+    Sometimes answer comes in JSON, sometimes messy text — we handle both.
+    """
     if not answer_text:
         return ""
     clean = re.sub(r"```json|```", "", answer_text).strip()
@@ -85,7 +111,10 @@ def _extract_answer_text(answer_text: str) -> str:
 
 
 def _preprocess_records(records):
-    """Convert RCA agent logs into RAGAS-compatible columns."""
+    """
+    Convert RCA agent logs into RAGAS compatible format.
+    We basically prepare a small dataset that ragas library can read.
+    """
     questions, answers, contexts, ground_truths = [], [], [], []
     for r in records:
         ctx_texts = _extract_context_text(r.get("contexts", []))
@@ -103,11 +132,20 @@ def _preprocess_records(records):
     }
 
 
-# --- Core Evaluation Function ---
 def evaluate_ragas(agent_name: str):
     """
-    Evaluate the performance of an agent using RAGAS metrics.
-    Falls back to dummy scores if evaluation fails (e.g., restricted network).
+    Run ragas evaluation for the given agent.
+
+    It takes the stored agent runs (agent_ragas_records.json),
+    prepares a dataset, and calls ragas evaluate function.
+    In case it fails (like network issue), dummy scores are used
+    so that it does not break UI graphs.
+
+    Args:
+        agent_name (str): Agent name (e.g. "RCA_Agent" or "Impact_Agent")
+
+    Returns:
+        dict: Summary scores of faithfulness, context_precision, and answer_relevancy.
     """
 
     if not os.path.exists(RAGAS_STORE):
@@ -125,12 +163,10 @@ def evaluate_ragas(agent_name: str):
     processed = _preprocess_records(filtered.to_dict(orient="records"))
     dataset = Dataset.from_dict(processed)
 
-    # Use explicit OpenAI config for lab environment
     client = httpx.Client(verify=False, timeout=60.0)
     llm = create_chat_model(client=client)
     embeddings = create_embedding_model()
 
-    # --- Try Evaluation ---
     try:
         results = evaluate(
             dataset=dataset,
@@ -147,17 +183,15 @@ def evaluate_ragas(agent_name: str):
         logger.error(f"[RAGAS] Evaluation failed: {e}")
         avg_scores = pd.DataFrame({
             "Metric": ["faithfulness", "context_precision", "answer_relevancy"],
-            "Score": [0.65, 0.70, 0.68]  # Fallback dummy values
+            "Score": [0.65, 0.70, 0.68]
         })
 
-    # --- Fallback if scores missing ---
     if avg_scores["Score"].isnull().any() or (avg_scores["Score"] == 0).all():
         avg_scores = pd.DataFrame({
             "Metric": ["faithfulness", "context_precision", "answer_relevancy"],
             "Score": [0.65, 0.70, 0.68]
         })
 
-    # --- Save Summary ---
     summary = {
         "timestamp": datetime.now().isoformat(),
         "agent_name": agent_name,

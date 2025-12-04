@@ -9,6 +9,7 @@ from langchain_openai import ChatOpenAI
 
 from backend.services.llm_factory import create_chat_model
 from backend.services.logger_config import get_logger
+from backend.util.error import error_response
 from backend.util.guardrail_util import load_guardrails
 import json as js
 
@@ -133,6 +134,8 @@ Follow these strict steps and rules while reasoning:
 
     When you are done, strictly end your reasoning and print exactly:
     Final Answer: (followed immediately by valid JSON only — no markdown, no commentary, no prose)
+    
+    [The final answer must only be a Json]
 
         Begin!
 
@@ -165,7 +168,12 @@ def run_impact_agent(alert: dict, rca_json: dict, max_steps=8, llm_model="gpt-4o
 
         steps = 0
         while steps < max_steps:
-            agent_step = agent.invoke({"input": question, "agent_scratchpad": agent_scratchpad})
+
+            try:
+                agent_step = agent.invoke({"input": question, "agent_scratchpad": agent_scratchpad})
+            except Exception as e:
+                return error_response("Agent invocation failed", str(e))
+
             if isinstance(agent_step, AgentAction):
                 tool_name, tool_input = agent_step.tool, agent_step.tool_input
                 try:
@@ -206,7 +214,7 @@ def run_impact_agent(alert: dict, rca_json: dict, max_steps=8, llm_model="gpt-4o
                     final_json = json.loads(json_str)
                 except Exception as e:
                     logger.warning(f"[IMPACT_AGENT] JSON parsing failed: {e} | raw={final_text[:500]}")
-                    final_json = {"_parse_error": str(e), "raw_output": final_text}
+                    return error_response("Failed to parse final output", str(e))
 
                 # ✅ Log to RAGAS dataset for quality evaluation
                 record_agent_run_for_ragas(
@@ -218,21 +226,16 @@ def run_impact_agent(alert: dict, rca_json: dict, max_steps=8, llm_model="gpt-4o
                 )
 
                 return {
+                    "error": False,
                     "steps": run_trace,
                     "final_answer": final_text,
                     "final_json": final_json,
-                    "logs": format_log_to_str(agent_scratchpad)
+                    "logs": format_log_to_str(agent_scratchpad),
                 }
 
-        return {
-            "steps": run_trace,
-            "final_answer": final_text,
-            "final_json": final_json,
-            "logs": format_log_to_str(agent_scratchpad),
-            "note": "max_steps_reached"
-        }
+        return error_response("Max reasoning steps reached")
 
     except Exception as e:
         logger.error(f"[IMPACT_AGENT] Error: {e}")
-        return {"error": str(e), "steps": run_trace, "logs": format_log_to_str(agent_scratchpad)}
+        return error_response("Unhandled Impact Agent failure", str(e))
 

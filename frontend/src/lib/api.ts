@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { Alert, RCAResponse, RCAResult, ImpactResult, ChatMessage } from '@/types';
+import { v4 as uuidv4 } from "uuid";
 
 const api = axios.create({
   baseURL: '/api', // This would be your actual API base URL
@@ -100,8 +101,14 @@ export const dataIntegratorApi = {
   uploadFile: async (
     file: File,
     onProgress?: (progress: number) => void
-  ): Promise<{ success: boolean; message: string }> => {
-    const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+  ): Promise<{
+    success: boolean;
+    message: string;
+    filename?: string;
+    result?: Record<string, any>;
+  }> => {
+    const API_BASE_URL =
+      import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -110,7 +117,6 @@ export const dataIntegratorApi = {
 
       xhr.open("POST", `${API_BASE_URL}/data/upload`, true);
 
-      // Track upload progress
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && onProgress) {
           const percent = Math.round((event.loaded / event.total) * 100);
@@ -125,11 +131,13 @@ export const dataIntegratorApi = {
             resolve({
               success: true,
               message: response.message || "File uploaded successfully.",
+              filename: response.filename,
+              result: response.result,
             });
           } else {
             reject(new Error(response.detail || "Upload failed"));
           }
-        } catch (err) {
+        } catch {
           reject(new Error("Invalid server response"));
         }
       };
@@ -139,11 +147,13 @@ export const dataIntegratorApi = {
     });
   },
 };
-
 export const rcaApi = {
-  runAnalysis: async (alert: Alert): Promise<RCAResult> => {
+  runAnalysis: async (alert: Alert, sessionId?: string): Promise<RCAResult> => {
     try {
-      const response = await fetch(`${API_BASE_URL}/rca/run`, {
+      const sid = sessionId || uuidv4();
+
+      const response = await fetch(`${API_BASE_URL}/rca/run?session_id=${sid}`, {
+
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -248,6 +258,38 @@ export const chatApi = {
           '⚠️ Sorry, something went wrong connecting to the backend. Please try again.',
         timestamp: new Date().toISOString(),
       };
+    }
+  },
+};
+
+
+export interface VisionResponse {
+  status: string;
+  output: string;
+  model: string;
+}
+
+export const visionApi = {
+  analyzeImage: async (imageBase64: string, instructions: string): Promise<VisionResponse> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/vision/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          image_base64: imageBase64,
+          instructions,
+        }),
+      });
+
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const data = await response.json();
+      if (data.status !== "success") throw new Error(data.message || "Vision analysis failed");
+
+      return data;
+    } catch (error) {
+      console.error("[Vision API Error]:", error);
+      throw error;
     }
   },
 };

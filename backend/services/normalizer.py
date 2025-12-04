@@ -1,4 +1,22 @@
-# services/normalizer.py
+"""
+This module helps to auto-detect what kind of file user has uploaded.
+
+Many times users upload random CSV or JSON file like news, social, or shipment data.
+So this code will open the file, check some common column names or keys
+and try to guess what it is.
+After that, it converts the file into a standard format with
+`{"type": <type>, "items": [...]}` so that rest of backend can process easily.
+
+💡 We made this because we were getting mixed data from different sources.
+This makes ingestion pipeline smart and automatic.
+Even if some file is unknown, it logs reason and returns gracefully.
+
+Note:
+ - Supports CSV, JSON, TXT file formats
+ - Never crash even if file broken or empty
+ - Logs everything clearly for debugging
+"""
+
 import pandas as pd
 import json
 import os
@@ -10,9 +28,22 @@ logger = get_logger(__name__)
 
 def smart_normalize(path):
     """
-    Detects uploaded file type: shipment, news, or social.
-    Returns standardized dict with {type, items}.
-    Logs detection decisions, errors, and summary of extracted records.
+    Auto-detect file type and return normalized content.
+
+    It checks CSV, JSON, and TXT extensions and reads accordingly.
+    Based on columns or keys, it decides the category like:
+      - shipment_events
+      - news_articles
+      - social_posts
+      - text_doc
+      - unknown
+
+    Args:
+        path (str): Path to uploaded file
+
+    Returns:
+        dict: A normalized dictionary in format:
+            {"type": "shipment_events", "items": [...]}
     """
     name = os.path.basename(path).lower()
     logger.info(f"[NORMALIZER] Starting normalization for file: {name}")
@@ -30,12 +61,10 @@ def smart_normalize(path):
             cols = [c.lower() for c in df.columns]
             logger.debug(f"[NORMALIZER] CSV Columns: {cols}")
 
-            # Shipment data
             if "shipment_id" in cols:
                 logger.info(f"[NORMALIZER] Classified as 'shipment_events' file.")
                 return {"type": "shipment_events", "items": df.to_dict(orient="records")}
 
-            # News data
             if "headline" in cols or "title" in cols:
                 logger.info(f"[NORMALIZER] Classified as 'news_articles' file.")
                 items = []
@@ -45,7 +74,6 @@ def smart_normalize(path):
                 logger.info(f"[NORMALIZER] Extracted {len(items)} news articles.")
                 return {"type": "news_articles", "items": items}
 
-            # Social posts
             if "post" in cols or "tweet" in cols or "content" in cols:
                 logger.info(f"[NORMALIZER] Classified as 'social_posts' file.")
                 items = []
@@ -75,19 +103,16 @@ def smart_normalize(path):
             keys = list(first.keys())
             logger.debug(f"[NORMALIZER] JSON first record keys: {keys}")
 
-            # Shipment
             if "shipment_id" in first:
                 logger.info(f"[NORMALIZER] Classified JSON as 'shipment_events' file.")
                 return {"type": "shipment_events", "items": data}
 
-            # News
             if "headline" in first or "title" in first:
                 logger.info(f"[NORMALIZER] Classified JSON as 'news_articles' file.")
                 items = [{"id": f"news_{i}", "text": d.get("headline", "") + "\n" + d.get("body", "")} for i, d in enumerate(data)]
                 logger.info(f"[NORMALIZER] Extracted {len(items)} news articles.")
                 return {"type": "news_articles", "items": items}
 
-            # Social
             if "tweet" in first or "post" in first:
                 logger.info(f"[NORMALIZER] Classified JSON as 'social_posts' file.")
                 items = [{"id": f"social_{i}", "text": d.get("tweet", "") or d.get("post", "")} for i, d in enumerate(data)]
@@ -108,7 +133,6 @@ def smart_normalize(path):
                 logger.error(f"[NORMALIZER] Failed to read TXT file: {e}", exc_info=True)
                 return {"type": "error", "items": [], "message": str(e)}
 
-        # --- Unknown / unsupported file type ---
         else:
             logger.warning(f"[NORMALIZER] Unsupported file type for {name}. Skipping normalization.")
             return {"type": "unknown", "items": []}

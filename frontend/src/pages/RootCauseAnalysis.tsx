@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Alert, RCAResult } from "@/types";
 import { alertsApi, rcaApi } from "@/lib/api";
+import { v4 as uuidv4 } from "uuid";
+import { useAgentStream } from "@/hooks/useAgentStream";
 import {
   Card,
   CardContent,
@@ -26,6 +28,7 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import jsPDF from "jspdf";
 import { motion, AnimatePresence } from "framer-motion";
+import AgentStreamVisualizer from "@/components/ui/AgentStreamVisualizer";
 
 const RootCauseAnalysis: React.FC = () => {
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -37,6 +40,9 @@ const RootCauseAnalysis: React.FC = () => {
   const [isAlertSectionOpen, setIsAlertSectionOpen] = useState(true);
   const [agentPhase, setAgentPhase] = useState<"idle" | "rca" | "pattern" | "insight">("idle");
   const { toast } = useToast();
+
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const events = useAgentStream(sessionId || undefined);
 
   useEffect(() => {
     loadAlerts();
@@ -58,48 +64,88 @@ const RootCauseAnalysis: React.FC = () => {
     }
   };
 
+  // const runAnalysis = async () => {
+  //   if (!selectedAlert) return;
+  //   setIsAnalyzing(true);
+  //   setAnalysisResult(null);
+  //   setAgentPhase("rca");
+  //   setAnalysisStatus("Initializing RCA agent...");
+
+  //   try {
+  //     setTimeout(() => {
+  //       setAnalysisStatus("🧠 RCA Agent analyzing shipment disruptions...");
+  //       setAgentPhase("rca");
+  //     }, 500);
+
+  //     setTimeout(() => {
+  //       setAnalysisStatus("🔍 Pattern engine detecting correlations...");
+  //       setAgentPhase("pattern");
+  //     }, 2500);
+
+  //     setTimeout(() => {
+  //       setAnalysisStatus("💡 Generating final insights...");
+  //       setAgentPhase("insight");
+  //     }, 4500);
+
+  //     const result = await rcaApi.runAnalysis(selectedAlert);
+  //     setAnalysisResult(result);
+
+  //     toast({
+  //       title: "Analysis Complete",
+  //       description: "Root cause analysis generated successfully",
+  //     });
+  //   } catch (error) {
+  //     toast({
+  //       title: "Analysis Failed",
+  //       description: "An error occurred during analysis",
+  //       variant: "destructive",
+  //     });
+  //   } finally {
+  //     setIsAnalyzing(false);
+  //     setAnalysisStatus("");
+  //     setAgentPhase("idle");
+  //   }
+  // };
+
   const runAnalysis = async () => {
-    if (!selectedAlert) return;
-    setIsAnalyzing(true);
-    setAnalysisResult(null);
-    setAgentPhase("rca");
-    setAnalysisStatus("Initializing RCA agent...");
+  if (!selectedAlert) return;
+  const sid = uuidv4();
+  setSessionId(sid);
 
-    try {
-      setTimeout(() => {
-        setAnalysisStatus("🧠 RCA Agent analyzing shipment disruptions...");
-        setAgentPhase("rca");
-      }, 500);
+  setIsAnalyzing(true);
+  setAnalysisResult(null);
+  setAgentPhase("rca");
+  setAnalysisStatus("Initializing RCA agent...");
 
-      setTimeout(() => {
-        setAnalysisStatus("🔍 Pattern engine detecting correlations...");
-        setAgentPhase("pattern");
-      }, 2500);
+  try {
+    // Trigger backend analysis with WebSocket session ID
+    const resultPromise = rcaApi.runAnalysis(selectedAlert, sid);
 
-      setTimeout(() => {
-        setAnalysisStatus("💡 Generating final insights...");
-        setAgentPhase("insight");
-      }, 4500);
+    // UI progression animation (same as before)
+    setTimeout(() => setAnalysisStatus("🧠 RCA Agent analyzing shipment disruptions..."), 500);
+    setTimeout(() => setAnalysisStatus("🔍 Pattern engine detecting correlations..."), 2500);
+    setTimeout(() => setAnalysisStatus("💡 Generating final insights..."), 4500);
 
-      const result = await rcaApi.runAnalysis(selectedAlert);
-      setAnalysisResult(result);
+    // Wait for agent to complete
+    const result = await resultPromise;
+    setAnalysisResult(result);
 
-      toast({
-        title: "Analysis Complete",
-        description: "Root cause analysis generated successfully",
-      });
-    } catch (error) {
-      toast({
-        title: "Analysis Failed",
-        description: "An error occurred during analysis",
-        variant: "destructive",
-      });
-    } finally {
-      setIsAnalyzing(false);
-      setAnalysisStatus("");
-      setAgentPhase("idle");
-    }
-  };
+    toast({
+      title: "Analysis Complete",
+      description: "Root cause analysis generated successfully",
+    });
+  } catch (error) {
+    toast({
+      title: "Analysis Failed",
+      description: "An error occurred during analysis",
+      variant: "destructive",
+    });
+  } finally {
+    setIsAnalyzing(false);
+    setAnalysisStatus("");
+    setAgentPhase("idle");
+  }
+};
 
   const downloadReport = () => {
     if (!analysisResult || !selectedAlert) return;
@@ -336,6 +382,35 @@ const RootCauseAnalysis: React.FC = () => {
                   </p>
                 </div>
               )}
+
+              {/* Live WebSocket Reasoning Stream
+              {isAnalyzing && sessionId && (
+                <div className="mt-4 p-4 bg-slate-100 border border-slate-200 rounded-md">
+                  <h4 className="text-slate-800 font-semibold mb-2 flex items-center gap-2">
+                    <Bot className="w-4 h-4 text-blue-600" />
+                    Live Agent Stream
+                  </h4>
+                  <div className="max-h-64 overflow-y-auto text-left text-sm font-mono bg-white p-3 border border-slate-200 rounded-md">
+                    {events.length === 0 ? (
+                      <p className="text-slate-500">Waiting for reasoning updates...</p>
+                    ) : (
+                      events.map((e, idx) => (
+                        <div key={idx} className="mb-1">
+                          <span className="text-blue-700 font-medium">{e.event.toUpperCase()}</span>
+                          <span className="ml-2 text-slate-800">{e.message}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )} */}
+
+              {/* Live WebSocket Reasoning Stream */}
+              {isAnalyzing && sessionId && (
+                <AgentStreamVisualizer events={events} />
+              )}
+
+
 
               {/* Analysis Results */}
               {analysisResult && !isAnalyzing && (

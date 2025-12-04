@@ -10,6 +10,7 @@ import DataIntegrator from "./pages/DataIntegrator";
 import RootCauseAnalysis from "./pages/RootCauseAnalysis";
 import ImpactAnalysis from "./pages/ImpactAnalysis";
 import AIChat from "./pages/AIChat";
+import VisionAnalyzer from "./pages/VisionAnalyzer";
 
 function App() {
   return (
@@ -40,6 +41,7 @@ function App() {
             <Route path="/rca" element={<RootCauseAnalysis />} />
             <Route path="/impact" element={<ImpactAnalysis />} />
             <Route path="/chat" element={<AIChat />} />
+            <Route path="/vision" element={<VisionAnalyzer />} />
           </Route>
         </Routes>
         <Toaster />

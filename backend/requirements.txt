@@ -189,3 +189,5 @@ zstandard==0.25.0
 
 fastapi
 aiofiles
+pytest-mock
+

@@ -40,9 +40,11 @@ const AppLayout: React.FC = () => {
   const navItems: NavItem[] = [
     { name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
     { name: 'Data Integrator', path: '/data-integrator', icon: <Upload className="w-5 h-5" />, adminOnly: true },
+     { name: 'Vision', path: '/vision', icon: <MessageSquare className="w-5 h-5" /> },
     { name: 'Root Cause Analysis', path: '/rca', icon: <Search className="w-5 h-5" /> },
     { name: 'Impact Analysis', path: '/impact', icon: <TrendingUp className="w-5 h-5" /> },
     { name: 'AI Chat', path: '/chat', icon: <MessageSquare className="w-5 h-5" /> },
+   
   ];
 
   const filteredNavItems = navItems.filter(item => 

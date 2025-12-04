@@ -16,6 +16,11 @@ from backend.services.llm_factory import create_chat_model
 from backend.services.logger_config import get_logger
 from backend.services.storage import load_json
 
+from typing import Optional
+import asyncio
+from backend.services.ws_emitter import WebSocketEmitter
+from backend.util.error import error_response
+
 # Load environment & logger
 load_dotenv()
 logger = get_logger(__name__)
@@ -373,7 +378,7 @@ If an action violates a rule, explicitly mention "⚠️ REJECTED_BY_GUARDRAIL" 
     Observation: result of the tool
     ... (repeat Thought/Action/Action Input/Observation as required)
     Thought: I now know the root cause
-    Final Answer: Provide an elaborate answer in a JSON object with keys:
+    Final Answer: Provide an elaborate answer in only JSON object with keys:
       - causes: list of {{label, explanation}}
       - confidence: float (0-1)
       - summary: brief 1-2 line summary
@@ -381,6 +386,8 @@ If an action violates a rule, explicitly mention "⚠️ REJECTED_BY_GUARDRAIL" 
       - evidence: list of references (snippet identifiers or short quotes)
 
     Be thorough and ground reasoning to the tool observations.
+    When you are done, strictly end your reasoning and print exactly:
+    Final Answer: (followed immediately by valid JSON only — no markdown, no commentary, no prose)
 
     Begin!
 
@@ -410,8 +417,11 @@ If an action violates a rule, explicitly mention "⚠️ REJECTED_BY_GUARDRAIL" 
 # ---------------------------
 # RCA Runner
 # ---------------------------
-def run_rca_agent(alert: Dict[str, Any], max_steps=8, llm_model=LLM_NAME, temperature=0.2, tools=None):
+def run_rca_agent(alert: Dict[str, Any], max_steps=8, llm_model=LLM_NAME, temperature=0.2, tools=None, session_id: Optional[str] = None):
     """Main RCA run loop with guardrail injection."""
+
+    emitter = WebSocketEmitter(session_id)
+    asyncio.run(emitter.start("RCA_Agent"))
 
     run_trace, agent_scratchpad, retrieved_contexts = [], [], []
     final_text, final_json, raw_agent_return = "", None, None
@@ -423,12 +433,21 @@ def run_rca_agent(alert: Dict[str, Any], max_steps=8, llm_model=LLM_NAME, temper
 
         steps = 0
         while steps < max_steps:
-            agent_step = agent.invoke({"input": question, "agent_scratchpad": agent_scratchpad})
+            asyncio.run(emitter.thought(f"Reasoning step {steps + 1}"))
+
+            try:
+                agent_step = agent.invoke({"input": question, "agent_scratchpad": agent_scratchpad})
+            except Exception as e:
+                return error_response("Agent invocation failed", str(e))
+
             if isinstance(agent_step, AgentAction):
                 tool_name, tool_input = agent_step.tool, agent_step.tool_input
                 try:
                     tool_obj = next(t for t in tools if t.name == tool_name)
                     observation = tool_obj.func(str(tool_input))
+
+                    asyncio.run(emitter.observation(agent_step.tool, observation))
+
                 except Exception as e:
                     observation = f"ERROR: {e}"
 
@@ -449,8 +468,8 @@ def run_rca_agent(alert: Dict[str, Any], max_steps=8, llm_model=LLM_NAME, temper
                     match = re.search(r'(\{.*\}|\[.*\])', final_text, re.DOTALL)
                     if match:
                         final_json = json.loads(match.group(0))
-                except Exception:
-                    pass
+                except Exception as e:
+                    return error_response("Failed to parse final output", str(e))
 
                 record_agent_run_for_ragas(
                     agent_name="RCA_Agent",
@@ -459,21 +478,60 @@ def run_rca_agent(alert: Dict[str, Any], max_steps=8, llm_model=LLM_NAME, temper
                     contexts=retrieved_contexts,
                     answer=final_text
                 )
+                asyncio.run(emitter.finish("RCA_Agent"))
+
                 return {
+                    "error": False,
                     "steps": run_trace,
                     "final_answer": final_text,
                     "final_json": final_json,
-                    "logs": format_log_to_str(agent_scratchpad)
+                    "logs": format_log_to_str(agent_scratchpad),
                 }
 
-        return {
-            "steps": run_trace,
-            "final_answer": final_text,
-            "final_json": final_json,
-            "logs": format_log_to_str(agent_scratchpad),
-            "note": "max_steps_reached"
-        }
+        asyncio.run(emitter.finish("RCA_Agent"))
+        return error_response("Max reasoning steps reached")
 
     except Exception as e:
-        logger.error(f"[RCA_AGENT] Error: {e}")
-        return {"error": str(e), "steps": run_trace, "logs": format_log_to_str(agent_scratchpad)}
+        logger.error(f"[RCA_AGENT] Fatal error: {e}", exc_info=True)
+        return error_response("Unhandled RCA Agent failure", str(e))
+
+
+# def run_rca_agent(alert: dict, max_steps=6, session_id: Optional[str] = None):
+#     emitter = WebSocketEmitter(session_id)
+#     asyncio.run(emitter.start("RCA_Agent"))
+#
+#     # existing code
+#     run_trace, agent_scratchpad, retrieved_contexts = [], [], []
+#     tools = [get_shipment_details, get_logistics_performance, search_external_context, get_alert_from_alert_id]
+#
+#     try:
+#         agent = build_rca_agent_instance(tools)
+#         question = f"What is the cause of this alert and recommendations to mitigate? {json.dumps(alert)}"
+#
+#         steps = 0
+#         while steps < max_steps:
+#             asyncio.run(emitter.thought(f"Reasoning step {steps + 1}"))
+#             agent_step = agent.invoke({"input": question, "agent_scratchpad": agent_scratchpad})
+#
+#             if isinstance(agent_step, AgentAction):
+#                 asyncio.run(emitter.action(agent_step.tool, agent_step.tool_input))
+#                 tool_obj = next(t for t in tools if t.name == agent_step.tool)
+#                 observation = tool_obj.func(str(agent_step.tool_input))
+#                 asyncio.run(emitter.observation(agent_step.tool, observation))
+#
+#                 run_trace.append({"step": steps + 1, "tool": agent_step.tool, "observation": observation})
+#                 steps += 1
+#                 continue
+#
+#             if isinstance(agent_step, AgentFinish):
+#                 final_output = agent_step.return_values.get("output", "")
+#                 asyncio.run(emitter.result({"output": final_output}))
+#                 asyncio.run(emitter.finish("RCA_Agent"))
+#                 return {"steps": run_trace, "final_answer": final_output}
+#
+#         asyncio.run(emitter.finish("RCA_Agent"))
+#         return {"steps": run_trace}
+#
+#     except Exception as e:
+#         asyncio.run(emitter.error(str(e)))
+#         return {"error": str(e)}

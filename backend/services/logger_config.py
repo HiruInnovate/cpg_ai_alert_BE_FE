@@ -1,3 +1,21 @@
+"""
+This module sets up our custom logger for backend.
+
+Many developers face issue in Windows when log files are in use,
+so we made a custom handler which is more safe and don’t crash
+the app when rollover (rotation) happens.
+
+It creates both console and file handlers, and ensures that Streamlit
+reloads don’t duplicate logs.
+
+💡 Why we wrote this:
+Because default logger was giving "Permission denied" issue in Windows
+when file was locked. So we wrote a small fix which just copy and truncate
+the log safely.
+
+We keep logs in backend/logs/app.log and rotate automatically after 1MB.
+"""
+
 import logging
 import os
 from logging.handlers import RotatingFileHandler
@@ -9,16 +27,24 @@ LOG_PATH = os.path.join(LOG_DIR, "app.log")
 
 
 class SafeRotatingFileHandler(RotatingFileHandler):
-    """Windows-safe rotating file handler that gracefully handles file-in-use errors."""
+    """
+    Custom RotatingFileHandler which is more Windows friendly.
+
+    When rotation fails due to file being used, it simply copy the log to backup
+    and clears the main file, so app continues running.
+
+    We did this because sometimes log viewer tools or antivirus
+    locks the file on Windows.
+    """
 
     def doRollover(self):
+        """Perform safe rollover without crashing even if file is locked."""
         try:
             super().doRollover()
         except PermissionError:
             import shutil
             backup = f"{self.baseFilename}.1"
             try:
-                # Fallback: copy & truncate if rename fails (Windows file lock)
                 shutil.copy(self.baseFilename, backup)
                 open(self.baseFilename, 'w').close()
                 print(f"[LOGGER] Fallback rollover: {backup}")
@@ -28,10 +54,21 @@ class SafeRotatingFileHandler(RotatingFileHandler):
 
 def get_logger(name: str) -> logging.Logger:
     """
-    Create or retrieve a logger instance with:
-      - Windows-safe log rotation
-      - Console + file handlers
-      - Prevents duplicate handlers on Streamlit reload
+    Returns a configured logger with both file and console handler.
+
+    It also avoids duplicate handlers on Streamlit or FastAPI reload.
+    Logs go to both console and rotating file under backend/logs.
+
+    Args:
+        name (str): module or class name for logger
+
+    Returns:
+        logging.Logger: ready logger instance
+
+    Example:
+        >>> from backend.services.logger_config import get_logger
+        >>> log = get_logger("test")
+        >>> log.info("This is test log")
     """
     logger = logging.getLogger(name)
 
@@ -47,7 +84,7 @@ def get_logger(name: str) -> logging.Logger:
         LOG_PATH,
         maxBytes=1_000_000,  # 1 MB
         backupCount=3,
-        delay=True,          # Delay open until first log write (reduces lock risk)
+        delay=True,
         encoding="utf-8"
     )
     file_handler.setFormatter(fmt)

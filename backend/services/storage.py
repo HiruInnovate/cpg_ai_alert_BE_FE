@@ -1,4 +1,24 @@
-# services/storage.py
+"""
+This file is like our small local database manager.
+
+It helps to read and write JSON data files safely inside backend/data/json_store.
+We use it for storing logs, history, metrics and other small data that we don’t
+keep in cloud DB.
+
+💡 Why we wrote this:
+Because while testing agents and Streamlit, sometimes multiple threads try
+to write JSON at same time. So this module ensures everything is thread-safe
+and consistent. It also avoids crash if file is missing or corrupted.
+
+Main features:
+ - load_json() → safe reading with fallback
+ - save_json() → thread-safe write
+ - append_json() → add single record easily
+ - overwrite_json() → replace full content
+
+Very simple but used everywhere in our backend.
+"""
+
 import json
 import os
 import threading
@@ -13,14 +33,20 @@ _lock = threading.Lock()
 
 
 def _path(fn):
-    """Resolve relative file path for JSON storage."""
+    """Make full path for given JSON file name in our json_store folder."""
     return os.path.join("backend/data/json_store", fn)
 
 
 def load_json(fn):
     """
-    Safely loads JSON file from disk.
-    Returns an empty list if the file doesn't exist.
+    Safely load JSON file.
+    If not exists or broken, it just return [] instead of crashing.
+
+    Args:
+        fn (str): filename relative to json_store
+
+    Returns:
+        list or dict: loaded data or empty list on failure
     """
     p = _path(fn)
     try:
@@ -42,7 +68,8 @@ def load_json(fn):
 
 def save_json(fn, data):
     """
-    Overwrites an entire JSON file safely with thread locking.
+    Save JSON file safely with locking.
+    If folder not present, it will create automatically.
     """
     p = _path(fn)
     try:
@@ -57,7 +84,10 @@ def save_json(fn, data):
 
 def append_json(fn, obj):
     """
-    Appends a single object to a JSON list file.
+    Append one record into existing JSON list file.
+
+    If file doesn’t exist, it will create new.
+    If file is not a list, it will reset to new list automatically.
     """
     try:
         logger.debug(f"[STORAGE] Appending new record to {fn}.")
@@ -77,7 +107,9 @@ def append_json(fn, obj):
 
 def overwrite_json(fn, obj):
     """
-    Replaces file content completely with provided object/list.
+    Completely replace existing JSON content with new object.
+
+    Usually used when we are refreshing old data, like RAGAS summary file etc.
     """
     try:
         logger.info(f"[STORAGE] Overwriting file {fn} with new data.")
